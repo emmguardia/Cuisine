@@ -22,6 +22,15 @@ spec:
       labels:
         {{- include "cuisine.backend.selectorLabels" . | nindent 8 }}
     spec:
+      # Prod : un exemplaire sur ANAKIN (zone « lab », LAB = onduleur 2) et un ailleurs, pour survivre à une coupure
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: homelab/zone
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+      {{- include "cuisine.backend.selectorLabels" . | nindent 14 }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001
