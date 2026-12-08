@@ -9,18 +9,21 @@
  *    interne HelloAsso → Banque : pas besoin du relevé pour ces rentrées.
  *  - Un paiement remboursé après coup devient une dépense « Remboursement client ».
  *
+ *  - Chaque versement reçoit l'export officiel de HelloAsso en justificatif.
+ *
  * HelloAsso ne prélève pas de commission (contribution volontaire du payeur).
  */
 import { withTransaction } from '../../config/database.js';
-import { OperationInput, createEntry } from '../compta.js';
+import { OperationInput, XLSX_MIME, createEntry } from '../compta.js';
 import { createMember } from '../members.js';
-import { fetchJson } from './http.js';
+import { fetchJson, fetchFile } from './http.js';
+import { attachMissingProofs } from './proofs.js';
 import { parisDay, frDay, addDays, seasonOf } from './time.js';
 
 export const HELLOASSO_ACTOR = { id: null, name: 'Synchronisation HelloAsso' };
 const API = 'https://api.helloasso.com';
 
-export function helloassoApi({ clientId, clientSecret, orgSlug, fetch = fetchJson }) {
+export function helloassoApi({ clientId, clientSecret, orgSlug, fetch = fetchJson, download = fetchFile }) {
   let token = null;
   let tokenExpires = 0;
 
@@ -37,6 +40,12 @@ export function helloassoApi({ clientId, clientSecret, orgSlug, fetch = fetchJso
   }
 
   return {
+    /** Export officiel d'un versement (.xlsx). */
+    async cashOutExport(id) {
+      return download(`${API}/v5/organizations/${encodeURIComponent(orgSlug)}/cash-out/${encodeURIComponent(id)}/export`, {
+        headers: { Authorization: `Bearer ${await auth()}` },
+      });
+    },
     async payments(fromIso) {
       const all = [];
       let continuation = null;
@@ -207,5 +216,19 @@ export async function syncHelloasso({ cursor, save }, { api, now = new Date(), a
 
   const next = { payments_after: new Date(latest).toISOString(), cashouts_after_day: cashoutsAfter };
   await save(next);
-  return { created, cursor: next };
+
+  const byId = new Map(payments.map(p => [String(p.id), p]));
+  const proofs = await attachMissingProofs('helloasso', ['cashout'], async (entry) => {
+    const ids = new Set(entry.items.map(i => {
+      const id = byId.get(i.id)?.idCashOut;
+      if (!id) throw new Error(`versement du paiement ${i.id} introuvable chez HelloAsso`);
+      return id;
+    }));
+    const files = [];
+    for (const id of ids) {
+      files.push({ filename: `versement-helloasso-${entry.day}-${id}.xlsx`, buffer: await api.cashOutExport(id), declaredMime: XLSX_MIME });
+    }
+    return files;
+  }, actor);
+  return { created, cursor: next, proofs };
 }

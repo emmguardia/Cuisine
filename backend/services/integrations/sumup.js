@@ -6,13 +6,18 @@
  *  - Commissions : une dépense par jour de versement, prélevée sur SumUp.
  *  - Remboursement d'une vente déjà comptée : dépense « Remboursement client ».
  *
- * Le virement du compte SumUp vers le Crédit Mutuel est fait à la main par le
- * bureau : il se saisit comme un virement interne SumUp → Banque.
+ *  - Versement direct sur le Crédit Mutuel (réglage du compte SumUp) : virement
+ *    interne SumUp → Banque, un par référence de versement.
+ *  - Commissions et virements reçoivent un relevé PDF en justificatif.
+ *
+ * Si SumUp verse sur le compte SumUp Pro, l'API ne montre pas les virements
+ * faits ensuite vers le Crédit Mutuel : ils se saisissent à la main.
  */
 import { withTransaction } from '../../config/database.js';
 import { OperationInput, createEntry } from '../compta.js';
 import { fetchJson } from './http.js';
 import { parisDay, frDay, addDays } from './time.js';
+import { attachMissingProofs, sumupStatementPdf } from './proofs.js';
 
 export const SUMUP_ACTOR = { id: null, name: 'Synchronisation SumUp' };
 const API = 'https://api.sumup.com';
@@ -24,6 +29,7 @@ export function sumupApi({ apiKey, merchantCode, fetch = fetchJson }) {
   const headers = { Authorization: `Bearer ${apiKey}` };
   const base = `${API}/v2.1/merchants/${encodeURIComponent(merchantCode)}/transactions/history`;
   return {
+    merchantCode,
     async transactions(oldestDay) {
       const all = [];
       let url = `${base}?order=ascending&limit=100&oldest_time=${encodeURIComponent(`${oldestDay}T00:00:00Z`)}`;
@@ -131,6 +137,7 @@ export async function syncSumup({ cursor, save }, { api, now = new Date(), actor
   }
 
   /* ── Commissions (jours de versement terminés) ─────────────────────── */
+  const bankCodes = new Set(txs.filter(t => t.payout_type === 'BANK_ACCOUNT').map(t => t.transaction_code));
   let payoutsAfter = cursor.payouts_after_day;
   if (payoutsAfter < yesterday) {
     const payouts = await api.payouts(addDays(payoutsAfter, 1), yesterday);
@@ -139,7 +146,9 @@ export async function syncSumup({ cursor, save }, { api, now = new Date(), actor
       if (p.status && p.status !== 'SUCCESSFUL') continue;
       const day = String(p.date).slice(0, 10);
       if (!byDay.has(day)) byDay.set(day, []);
-      byDay.get(day).push({ id: String(p.id), at: `${day}T12:00:00Z`, amount: cents(p.amount), fee: cents(p.fee) });
+      byDay.get(day).push({ id: String(p.id), at: `${day}T12:00:00Z`, amount: cents(p.amount), fee: cents(p.fee),
+        // Une déduction (remboursement) n'arrive jamais sur le compte bancaire.
+        bankRef: p.type === 'PAYOUT' && bankCodes.has(p.transaction_code) ? String(p.reference || day) : null });
     }
     for (const day of [...byDay.keys()].sort()) {
       const number = await withTransaction(async (conn) => {
@@ -165,6 +174,26 @@ export async function syncSumup({ cursor, save }, { api, now = new Date(), actor
         return number;
       });
       if (number) created.push(number);
+
+      const refs = new Set(byDay.get(day).map(i => i.bankRef).filter(Boolean));
+      for (const ref of refs) {
+        const transfer = await withTransaction(async (conn) => {
+          const items = byDay.get(day).filter(i => i.bankRef === ref);
+          const done = await known(conn, 'transfer', items.map(i => i.id));
+          const todo = items.filter(i => !done.has(i.id));
+          const amount = todo.reduce((n, i) => n + i.amount, 0);
+          if (!amount) return null;
+          const op = OperationInput.parse({
+            kind: 'virement', date: day, from: 'sumup', to: 'banque', amount,
+            label: `Versement SumUp du ${frDay(day)} vers le Crédit Mutuel`,
+            notes: `Référence sur le relevé bancaire : ${ref}.`,
+          });
+          const entry = await createEntry(conn, op, actor, { source: 'sumup' });
+          await record(conn, 'transfer', todo, entry.id);
+          return entry.number;
+        });
+        if (transfer) created.push(transfer);
+      }
     }
     payoutsAfter = yesterday;
   }
@@ -175,5 +204,16 @@ export async function syncSumup({ cursor, save }, { api, now = new Date(), actor
     payouts_after_day: payoutsAfter,
   };
   await save(next);
-  return { created, cursor: next };
+
+  const proofs = await attachMissingProofs('sumup', ['payout', 'transfer'], async (entry) => {
+    const details = new Map((await api.payouts(entry.day, entry.day)).map(p => [String(p.id), p]));
+    const items = entry.items.map(i => {
+      const p = details.get(i.id);
+      if (!p || cents(p.amount) !== i.amount || cents(p.fee) !== i.fee) throw new Error(`versement ${i.id} absent ou différent chez SumUp`);
+      return { ...i, code: p.transaction_code || '', reference: p.reference || '', type: p.type };
+    });
+    const buffer = await sumupStatementPdf({ day: entry.day, number: entry.number, merchantCode: api.merchantCode, items });
+    return [{ filename: `releve-sumup-${entry.day}.pdf`, buffer, declaredMime: 'application/pdf' }];
+  }, actor);
+  return { created, cursor: next, proofs };
 }

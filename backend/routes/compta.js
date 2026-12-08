@@ -25,7 +25,7 @@ import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
 import {
   OperationInput, LotInput, MAX_ATTACHMENT_BYTES, getMeta, getSummary, listOperations, getOperation,
-  precheck, createEntry, selfCorrect, addAttachment, getAttachment, importLot, memberDebts,
+  precheck, createEntry, selfCorrect, addAttachment, getAttachment, importLot, memberDebts, XLSX_MIME,
 } from '../services/compta.js';
 
 const router = Router();
@@ -111,7 +111,7 @@ router.get('/attachments/:id', validate({ params: IdParams }), async (req, res) 
   res.set({
     'Content-Type':           a.mime,
     'Content-Length':         a.data.length,
-    'Content-Disposition':    `${req.query.download ? 'attachment' : 'inline'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(a.filename)}`,
+    'Content-Disposition':    `${req.query.download || a.mime === XLSX_MIME ? 'attachment' : 'inline'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(a.filename)}`,
     'Cache-Control':          'private, no-store',
     'X-Content-Type-Options': 'nosniff',
     // Rien ne doit pouvoir s'exécuter dans l'origine du site. Les images sont

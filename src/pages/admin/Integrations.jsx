@@ -4,8 +4,8 @@ import { btn, Notice, PageTitle, TableSkeleton, formatDateTime } from './ui';
 import { frDate } from './compta/money';
 
 const DESCRIPTIONS = {
-  sumup: 'Ventes au terminal (une opération par journée terminée), commissions retenues sur les versements, remboursements clients. Le virement du compte SumUp vers le Crédit Mutuel reste à saisir : Virement interne, de SumUp vers Banque.',
-  helloasso: 'Adhésions, dons et ventes en ligne, fiches adhérents, et versements de HelloAsso vers le Crédit Mutuel (pas besoin du relevé pour ces rentrées).',
+  sumup: 'Ventes au terminal (une opération par journée terminée), commissions avec leur relevé PDF, remboursements clients. Si SumUp verse directement sur le Crédit Mutuel, le virement est créé aussi : ne pas le saisir. Un virement fait depuis le compte SumUp Pro reste à saisir : Virement interne, de SumUp vers Banque.',
+  helloasso: 'Adhésions, dons et ventes en ligne, fiches adhérents, et versements vers le Crédit Mutuel avec l\'export officiel de HelloAsso en justificatif. HelloAsso ne prend pas de commission.',
 };
 
 function cursorText(provider, c) {
@@ -71,6 +71,9 @@ export default function Integrations() {
                 )}
                 {it.last_created?.length > 0 && (
                   <div><dt className="inline text-warm-500">Dernières opérations créées : </dt><dd className="inline text-warm-900">{it.last_created.join(', ')}</dd></div>
+                )}
+                {it.proofs_missing > 0 && (
+                  <div><dt className="inline text-warm-500">Justificatifs en attente : </dt><dd className="inline text-red-700">{it.proofs_missing} (nouvel essai à la prochaine synchronisation)</dd></div>
                 )}
                 <div className="text-xs text-warm-500 mt-1">{cursorText(it.provider, it.cursor)}</div>
               </dl>

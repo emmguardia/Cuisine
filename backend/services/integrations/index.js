@@ -40,7 +40,8 @@ export async function integrationsStatus() {
       running: !!(s.lease_until && new Date(s.lease_until) > new Date()),
       last_run_at: s.last_run_at, last_success_at: s.last_success_at,
       last_error: s.last_error, last_error_at: s.last_error_at,
-      last_created: s.last_result?.created ?? [], cursor: s.cursor,
+      last_created: s.last_result?.created ?? [],
+      proofs_missing: s.last_result?.proofs?.missing ?? 0, cursor: s.cursor,
     });
   }
   return out;

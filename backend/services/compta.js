@@ -561,8 +561,13 @@ export function sniffMime(buffer) {
   return SIGNATURES.find(s => s.test(buffer))?.mime ?? null;
 }
 
+export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** Classeur Excel : archive ZIP contenant un classeur. */
+const isXlsx = (b) => b.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])) && b.includes('xl/workbook.xml');
+
 export function cleanFilename(name, mime) {
-  const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf' }[mime];
+  const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf', [XLSX_MIME]: '.xlsx' }[mime];
   const base = String(name || 'justificatif')
     .split(/[\\/]/).pop()
     .normalize('NFC')
@@ -573,7 +578,7 @@ export function cleanFilename(name, mime) {
   return base + ext;
 }
 
-export async function addAttachment(conn, entryId, { filename, buffer, declaredMime }, actor, req) {
+export async function addAttachment(conn, entryId, { filename, buffer, declaredMime, allowXlsx = false }, actor, req = null) {
   // Le corps vient de la requête : on n'accepte qu'un Buffer (jamais une chaîne,
   // un tableau ou un objet dont « length » serait choisi par l'appelant).
   if (!(buffer instanceof Buffer)) throw new HttpError(415, 'Fichier invalide');
@@ -582,7 +587,8 @@ export async function addAttachment(conn, entryId, { filename, buffer, declaredM
   if (buffer.length === 0) throw new HttpError(400, 'Fichier vide');
   if (buffer.length > MAX_ATTACHMENT_BYTES) throw new HttpError(413, 'Fichier trop lourd (8 Mo maximum)');
 
-  const mime = sniffMime(buffer);
+  // Excel : réservé aux exports récupérés par la synchronisation, jamais à un envoi manuel.
+  const mime = sniffMime(buffer) ?? (allowXlsx && isXlsx(buffer) ? XLSX_MIME : null);
   if (!mime) throw new HttpError(415, 'Format refusé : JPEG, PNG, WebP ou PDF uniquement');
   if (declaredMime && declaredMime !== mime) throw new HttpError(415, 'Le contenu du fichier ne correspond pas à son type');
 

@@ -116,6 +116,60 @@ describe('intégrations (base réelle)', { skip: !dbEnabled && 'TEST_DB_HOST non
     assert.equal(await balance('5113'), 700 + 1500 + 700 - 700 - 700);
   });
 
+  test('SumUp : versement direct en banque → virement, avec relevé PDF', async () => {
+    const at = new Date('2026-10-25T10:00:00Z');
+    const bank0 = await balance('512');
+    const txs = [
+      { id: 'b1', transaction_code: 'D1', timestamp: '2026-10-22T08:00:00Z', amount: 10, status: 'SUCCESSFUL', payout_type: 'BANK_ACCOUNT' },
+      { id: 'b2', transaction_code: 'D2', timestamp: '2026-10-22T09:00:00Z', amount: 1, status: 'SUCCESSFUL', payout_type: 'BANK_ACCOUNT' },
+      { id: 'b3', transaction_code: 'D3', timestamp: '2026-10-22T09:30:00Z', amount: 5, status: 'SUCCESSFUL', payout_type: 'PREPAID_CARD' },
+    ];
+    const payouts = [
+      { id: 201, date: '2026-10-23', amount: 9.8, fee: 0.2, status: 'SUCCESSFUL', type: 'PAYOUT', reference: 'SUMUP PID1', transaction_code: 'D1' },
+      { id: 202, date: '2026-10-23', amount: 0.98, fee: 0.02, status: 'SUCCESSFUL', type: 'REFUND_DEDUCTION', reference: 'OLD', transaction_code: 'D2' },
+      { id: 203, date: '2026-10-23', amount: 4.9, fee: 0.1, status: 'SUCCESSFUL', type: 'PAYOUT', reference: 'SUMUP PID2', transaction_code: 'D3' },
+    ];
+    const api = { transactions: async () => txs, payouts: async (from, to) => payouts.filter(p => p.date >= from && p.date <= to) };
+    const r = await run('sumup', (ctx) => sumup.syncSumup(ctx, { api, now: at }));
+    assert.equal(r.error, undefined, r.error);
+    assert.equal(r.created.length, 3, 'ventes, commissions, virement');
+    assert.equal(await balance('512') - bank0, 980, 'ni la déduction ni le versement sur le compte SumUp Pro');
+
+    const ops = await compta.listOperations({ treasury: 'sumup', from: '2026-10-23' });
+    const transfer = ops.find(o => o.kind === 'virement');
+    assert.equal(transfer.label, 'Versement SumUp du 23/10 vers le Crédit Mutuel');
+    for (const o of ops) assert.equal(o.attachments, 1, o.label);
+    const detail = await compta.getOperation(transfer.id);
+    assert.equal(detail.attachments[0].mime, 'application/pdf');
+    assert.equal(detail.attachments[0].filename, 'releve-sumup-2026-10-23.pdf');
+
+    const again = await run('sumup', (ctx) => sumup.syncSumup(ctx, { api, now: at }));
+    assert.deepEqual(again.created, []);
+    assert.equal(again.proofs.added, 0, 'justificatifs joints une seule fois');
+  });
+
+  test('HelloAsso : export joint au versement, repris après un échec', async () => {
+    const xlsx = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('....xl/workbook.xml....')]);
+    const payments = [{ id: 1, date: '2026-10-16T11:06:00Z', amount: 700, state: 'Authorized', cashOutState: 'CashedOut', cashOutDate: '2026-10-19T07:00:00Z', idCashOut: 55 }];
+    const broken = { payments: async () => payments, cashOutExport: async () => { throw new Error('503'); } };
+    const r1 = await run('helloasso', (ctx) => helloasso.syncHelloasso(ctx, { api: broken, now: NOW }));
+    assert.equal(r1.error, undefined, 'un justificatif manquant ne bloque pas la synchronisation');
+    assert.deepEqual(r1.proofs, { added: 0, missing: 1 });
+
+    const asked = [];
+    const api = { payments: async () => payments, cashOutExport: async (id) => { asked.push(id); return xlsx; } };
+    const r2 = await run('helloasso', (ctx) => helloasso.syncHelloasso(ctx, { api, now: NOW }));
+    assert.deepEqual(r2.proofs, { added: 1, missing: 0 });
+    assert.deepEqual(asked, [55]);
+    const [op] = (await compta.listOperations({ treasury: 'helloasso' })).filter(o => o.kind === 'virement');
+    const [att] = (await compta.getOperation(op.id)).attachments;
+    assert.equal(att.filename, 'versement-helloasso-2026-10-19-55.xlsx');
+
+    await assert.rejects(
+      compta.addAttachment(pool, op.id, { filename: 'x.xlsx', buffer: Buffer.concat([xlsx, xlsx]) }, { id: null, name: 'Test' }),
+      /Format refusé/, 'un envoi manuel reste limité aux images et PDF');
+  });
+
   test('erreur d\'API : enregistrée sans secret, verrou libéré', async () => {
     const api = { payments: async () => { const { IntegrationError } = await import('../services/integrations/http.js'); throw new IntegrationError('api.helloasso.com a répondu 403'); } };
     const r = await run('helloasso', (ctx) => helloasso.syncHelloasso(ctx, { api, now: NOW }));
