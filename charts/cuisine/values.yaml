@@ -4,7 +4,7 @@
 namespace: quisine
 
 frontend:
-  image: ghcr.io/emmguardia/cuisine-front@sha256:2dd07f19cd58ac7f6be85c71d0554ea66cb9af89f3eedbf48dc7ee332aa29829
+  image: ghcr.io/emmguardia/cuisine-front@sha256:2010228bda2aa17831e1fb4570ba83a9b58202f4f0723713037ae5d3a09f344e
   imagePullPolicy: IfNotPresent
   replicas: 2
   strategy:
@@ -21,7 +21,7 @@ frontend:
       memory: "64Mi"
 
 backend:
-  image: ghcr.io/emmguardia/cuisine-back@sha256:5452681fe47314543b8e203c13afca6fb268edc0d3f164a26a7e0f5fe9b6e17e
+  image: ghcr.io/emmguardia/cuisine-back@sha256:7dba9ef1e3a4b90867acfb7e787304be694dfe3b865a52d23be7a7011b68aa8c
   imagePullPolicy: IfNotPresent
   replicas: 2
   port: 3000
