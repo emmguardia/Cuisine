@@ -4,7 +4,7 @@
 namespace: quisine
 
 frontend:
-  image: ghcr.io/emmguardia/cuisine-front@sha256:e487aeaff86c2a164fb9fe757e3c60b0a9c85a4cffd3ad9e81ef4a950fa78ce3
+  image: ghcr.io/emmguardia/cuisine-front:l1231
   imagePullPolicy: IfNotPresent
   replicas: 2
   strategy:
