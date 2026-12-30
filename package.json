@@ -21,7 +21,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/prerender-head.mjs",
     "preview": "vite preview"
   },
   "pnpm": {

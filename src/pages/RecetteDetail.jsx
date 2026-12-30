@@ -13,7 +13,10 @@ export default function RecetteDetail() {
   useEffect(() => {
     if (!id) { setError('Recette introuvable'); setLoading(false); return; }
     api.recipes.get(id)
-      .then(setRecipe)
+      .then((r) => {
+        setRecipe(r);
+        if (r?.title) document.title = `${r.title} · Club Quisine`;
+      })
       .catch(() => setError('Recette introuvable'))
       .finally(() => setLoading(false));
   }, [id]);

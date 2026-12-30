@@ -1,6 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /login
-Disallow: /recette
+Disallow: /api/
 
 Sitemap: https://quisine.zenixweb.fr/sitemap.xml

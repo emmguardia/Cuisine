@@ -1,0 +1,37 @@
+{
+  "siteUrl": "https://quisine.zenixweb.fr",
+  "siteName": "Club Quisine",
+  "ogImage": "",
+  "routes": {
+    "/": {
+      "title": "Club Quisine · Association étudiante de cuisine, Lyon",
+      "description": "Club Quisine, l'association de cuisine des étudiants de Guardia Cybersecurity School à Lyon : ses recettes et son équipe."
+    },
+    "/recettes": {
+      "title": "Nos recettes · Club Quisine",
+      "description": "Les recettes du Club Quisine, faciles à refaire chez soi : ingrédients, étapes, temps et difficulté."
+    },
+    "/equipe": {
+      "title": "Notre équipe · Club Quisine",
+      "description": "Une poignée d'étudiants passionnés qui mettent la main à la pâte chaque semaine pour régaler toute l'école."
+    },
+    "/faq": {
+      "title": "Questions fréquentes · Club Quisine",
+      "description": "Les réponses aux questions qu'on nous pose sur le Club Quisine."
+    },
+    "/contact": {
+      "title": "Contact · Club Quisine",
+      "description": "Une question, une idée de recette ? Écris au Club Quisine."
+    },
+    "/mentions-legales": {
+      "title": "Mentions légales · Club Quisine",
+      "description": "Mentions légales du site du Club Quisine, association loi 1901 à Lyon."
+    }
+  },
+  "dynamic": {
+    "/recette": {
+      "title": "Recette · Club Quisine",
+      "description": "Une recette du Club Quisine."
+    }
+  }
+}
